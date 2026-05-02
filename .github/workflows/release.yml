@@ -1,0 +1,58 @@
+name: Merge China IP Lists
+
+on:
+  schedule:
+    # 00:00 Asia/Shanghai every day.
+    - cron: "0 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: merge-china-ip-release
+  cancel-in-progress: false
+
+jobs:
+  merge-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Generate merged list
+        run: python scripts/merge_china_ip.py
+
+      - name: Publish latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: china-ip-latest
+          RELEASE_TITLE: China IP merged list (latest)
+        run: |
+          set -euo pipefail
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              dist/china_ip_list.txt \
+              dist/china_ip_list.txt.sha256 \
+              dist/manifest.json \
+              --clobber
+            gh release edit "$RELEASE_TAG" \
+              --title "$RELEASE_TITLE" \
+              --notes-file dist/release_notes.md \
+              --latest
+          else
+            gh release create "$RELEASE_TAG" \
+              dist/china_ip_list.txt \
+              dist/china_ip_list.txt.sha256 \
+              dist/manifest.json \
+              --title "$RELEASE_TITLE" \
+              --notes-file dist/release_notes.md \
+              --latest
+          fi
